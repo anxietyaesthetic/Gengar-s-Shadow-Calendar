@@ -1,151 +1,240 @@
+// --- 1. CLOUD DATABASE CONFIG (Paste your Supabase details here) ---
+const SUPABASE_URL = "https://bqfeldyjseztqqmcscbb.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_0ORp1hF2uNZrAZcGbpRNOA_K3zwtuKu";
+
+const useCloud = SUPABASE_URL.startsWith("http") && SUPABASE_ANON_KEY.length > 20;
+const supabaseClient = useCloud ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+
+const syncStatusEl = document.getElementById("sync-status");
+if (useCloud) {
+  syncStatusEl.textContent = "☁️ Cloud Sync Active";
+  syncStatusEl.style.borderColor = "#ff1e56";
+  syncStatusEl.style.color = "#e8dff5";
+}
+
+// --- 2. DOM ELEMENTS & STATE ---
 const monthYearEl = document.getElementById("month-year");
 const calendarDaysEl = document.getElementById("calendar-days");
 const prevMonthBtn = document.getElementById("prev-month");
 const nextMonthBtn = document.getElementById("next-month");
 
-// Modal elements
 const modal = document.getElementById("note-modal");
 const closeModalBtn = document.getElementById("close-modal");
 const modalDateTitle = document.getElementById("modal-date-title");
-const noteInput = document.getElementById("note-input");
-const saveNoteBtn = document.getElementById("save-note");
-const deleteNoteBtn = document.getElementById("delete-note");
+const taskForm = document.getElementById("task-form");
+const newTaskInput = document.getElementById("new-task-input");
+const taskListEl = document.getElementById("task-list");
 
 let currentDate = new Date();
 let selectedDateKey = null;
+let tasksCache = {}; // Format: { "2026-12-29": [ { id, task_text, is_done } ] }
 
-// --- DATABASE LAYER (localStorage) ---
-const DB_KEY = "gengar_calendar_notes";
+// --- 3. DATABASE OPERATIONS (Cloud or Local Fallback) ---
+const LOCAL_KEY = "gengar_tasks_v2";
 
-function getNotesDB() {
-    return JSON.parse(localStorage.getItem(DB_KEY)) || {};
-}
+async function loadAllTasks() {
+  if (useCloud) {
+    const { data, error } = await supabaseClient
+      .from("calendar_tasks")
+      .select("*")
+      .order("id", { ascending: true });
 
-function saveNoteToDB(dateKey, text) {
-    const db = getNotesDB();
-    if (text.trim() === "") {
-        delete db[dateKey];
-    } else {
-        db[dateKey] = text.trim();
+    if (!error && data) {
+      tasksCache = {};
+      data.forEach((row) => {
+        if (!tasksCache[row.date_key]) tasksCache[row.date_key] = [];
+        tasksCache[row.date_key].push(row);
+      });
     }
-    localStorage.setItem(DB_KEY, JSON.stringify(db));
+  } else {
+    tasksCache = JSON.parse(localStorage.getItem(LOCAL_KEY)) || {};
+  }
+  renderCalendar();
 }
 
-// --- CALENDAR RENDERING ---
+async function addTask(dateKey, text) {
+  if (useCloud) {
+    const { data, error } = await supabaseClient
+      .from("calendar_tasks")
+      .insert([{ date_key: dateKey, task_text: text, is_done: false }])
+      .select();
+
+    if (!error && data) {
+      if (!tasksCache[dateKey]) tasksCache[dateKey] = [];
+      tasksCache[dateKey].push(data[0]);
+    }
+  } else {
+    if (!tasksCache[dateKey]) tasksCache[dateKey] = [];
+    tasksCache[dateKey].push({ id: Date.now(), date_key: dateKey, task_text: text, is_done: false });
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(tasksCache));
+  }
+}
+
+async function toggleTask(dateKey, taskId, currentState) {
+  if (useCloud) {
+    await supabaseClient
+      .from("calendar_tasks")
+      .update({ is_done: !currentState })
+      .eq("id", taskId);
+  }
+  const task = tasksCache[dateKey]?.find((t) => t.id === taskId);
+  if (task) task.is_done = !currentState;
+  if (!useCloud) localStorage.setItem(LOCAL_KEY, JSON.stringify(tasksCache));
+}
+
+async function deleteTask(dateKey, taskId) {
+  if (useCloud) {
+    await supabaseClient.from("calendar_tasks").delete().eq("id", taskId);
+  }
+  tasksCache[dateKey] = (tasksCache[dateKey] || []).filter((t) => t.id !== taskId);
+  if (!useCloud) localStorage.setItem(LOCAL_KEY, JSON.stringify(tasksCache));
+}
+
+// --- 4. CALENDAR & MODAL RENDERING ---
 function renderCalendar() {
-    calendarDaysEl.innerHTML = "";
-    const year = currentDate.getFullYear();
-    const month = currentDate.getMonth();
+  calendarDaysEl.innerHTML = "";
+  const year = currentDate.getFullYear();
+  const month = currentDate.getMonth();
 
-    const monthNames = [
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December",
-    ];
-    monthYearEl.textContent = `${monthNames[month]} ${year}`;
+  const monthNames = [
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"
+  ];
+  monthYearEl.textContent = `${monthNames[month]} ${year}`;
 
-    const firstDayIndex = new Date(year, month, 1).getDay();
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
-    const today = new Date();
-    const notesDB = getNotesDB();
+  const firstDayIndex = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const today = new Date();
 
-    // Blank padding cells before the 1st of the month
-    for (let i = 0; i < firstDayIndex; i++) {
-        const emptyCell = document.createElement("div");
-        emptyCell.classList.add("day-cell", "empty");
-        calendarDaysEl.appendChild(emptyCell);
+  for (let i = 0; i < firstDayIndex; i++) {
+    const emptyCell = document.createElement("div");
+    emptyCell.classList.add("day-cell", "empty");
+    calendarDaysEl.appendChild(emptyCell);
+  }
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const cell = document.createElement("div");
+    cell.classList.add("day-cell");
+
+    const dateKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+
+    if (day === today.getDate() && month === today.getMonth() && year === today.getFullYear()) {
+      cell.classList.add("today");
     }
 
-    // Actual day cells
-    for (let day = 1; day <= daysInMonth; day++) {
-        const cell = document.createElement("div");
-        cell.classList.add("day-cell");
+    const dayNumber = document.createElement("span");
+    dayNumber.classList.add("day-number");
+    dayNumber.textContent = day;
+    cell.appendChild(dayNumber);
 
-        const dateKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    // Render bulleted task previews (up to 3 visible on grid)
+    const dayTasks = tasksCache[dateKey] || [];
+    if (dayTasks.length > 0) {
+      const ul = document.createElement("ul");
+      ul.classList.add("cell-bullets");
 
-        // Highlight today
-        if (
-            day === today.getDate() &&
-            month === today.getMonth() &&
-            year === today.getFullYear()
-        ) {
-            cell.classList.add("today");
-        }
+      dayTasks.slice(0, 3).forEach((task) => {
+        const li = document.createElement("li");
+        li.textContent = `• ${task.task_text}`;
+        if (task.is_done) li.classList.add("done");
+        ul.appendChild(li);
+      });
 
-        const dayNumber = document.createElement("span");
-        dayNumber.classList.add("day-number");
-        dayNumber.textContent = day;
-        cell.appendChild(dayNumber);
+      if (dayTasks.length > 3) {
+        const more = document.createElement("li");
+        more.textContent = `+${dayTasks.length - 3} more...`;
+        more.style.borderLeftColor = "#8f57d1";
+        ul.appendChild(more);
+      }
 
-        // Show saved note preview if it exists in DB
-        if (notesDB[dateKey]) {
-            const preview = document.createElement("div");
-            preview.classList.add("note-preview");
-            preview.textContent = notesDB[dateKey];
-            cell.appendChild(preview);
-        }
-
-        cell.addEventListener("click", () =>
-            openModal(dateKey, `${monthNames[month]} ${day}, ${year}`),
-        );
-        calendarDaysEl.appendChild(cell);
+      cell.appendChild(ul);
     }
+
+    cell.addEventListener("click", () => openModal(dateKey, `${monthNames[month]} ${day}, ${year}`));
+    calendarDaysEl.appendChild(cell);
+  }
 }
 
-// --- MODAL INTERACTIONS ---
+function renderModalTasks() {
+  taskListEl.innerHTML = "";
+  const dayTasks = tasksCache[selectedDateKey] || [];
+
+  dayTasks.forEach((task) => {
+    const li = document.createElement("li");
+    li.className = `task-item ${task.is_done ? "done" : ""}`;
+
+    const leftLabel = document.createElement("label");
+    leftLabel.className = "task-left";
+
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = task.is_done;
+    checkbox.addEventListener("change", async () => {
+      await toggleTask(selectedDateKey, task.id, task.is_done);
+      renderModalTasks();
+      renderCalendar();
+    });
+
+    const span = document.createElement("span");
+    span.textContent = task.task_text;
+
+    leftLabel.appendChild(checkbox);
+    leftLabel.appendChild(span);
+
+    const delBtn = document.createElement("button");
+    delBtn.className = "delete-task-btn";
+    delBtn.title = "Banish task";
+    delBtn.innerHTML = "&times;";
+    delBtn.addEventListener("click", async () => {
+      await deleteTask(selectedDateKey, task.id);
+      renderModalTasks();
+      renderCalendar();
+    });
+
+    li.appendChild(leftLabel);
+    li.appendChild(delBtn);
+    taskListEl.appendChild(li);
+  });
+}
+
 function openModal(dateKey, formattedDate) {
-    selectedDateKey = dateKey;
-    const notesDB = getNotesDB();
-    modalDateTitle.textContent = formattedDate;
-    noteInput.value = notesDB[dateKey] || "";
-    modal.classList.remove("hidden");
-    noteInput.focus();
+  selectedDateKey = dateKey;
+  modalDateTitle.textContent = formattedDate;
+  renderModalTasks();
+  modal.classList.remove("hidden");
+  newTaskInput.focus();
 }
 
 function closeModal() {
-    modal.classList.add("hidden");
-    selectedDateKey = null;
+  modal.classList.add("hidden");
+  selectedDateKey = null;
 }
 
-saveNoteBtn.addEventListener("click", () => {
-    if (selectedDateKey) {
-        saveNoteToDB(selectedDateKey, noteInput.value);
-        renderCalendar();
-        closeModal();
-    }
-});
+taskForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = newTaskInput.value.trim();
+  if (!text || !selectedDateKey) return;
 
-deleteNoteBtn.addEventListener("click", () => {
-    if (selectedDateKey) {
-        saveNoteToDB(selectedDateKey, "");
-        renderCalendar();
-        closeModal();
-    }
+  newTaskInput.value = "";
+  await addTask(selectedDateKey, text);
+  renderModalTasks();
+  renderCalendar();
 });
 
 closeModalBtn.addEventListener("click", closeModal);
 modal.addEventListener("click", (e) => {
-    if (e.target === modal) closeModal();
+  if (e.target === modal) closeModal();
 });
 
 prevMonthBtn.addEventListener("click", () => {
-    currentDate.setMonth(currentDate.getMonth() - 1);
-    renderCalendar();
+  currentDate.setMonth(currentDate.getMonth() - 1);
+  renderCalendar();
 });
 
 nextMonthBtn.addEventListener("click", () => {
-    currentDate.setMonth(currentDate.getMonth() + 1);
-    renderCalendar();
+  currentDate.setMonth(currentDate.getMonth() + 1);
+  renderCalendar();
 });
 
-// Initialize
-renderCalendar();
+// Start App
+loadAllTasks();
