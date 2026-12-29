@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+        <title>Gengar's Shadow Calendar</title>
+        <!-- Gothic & Clean Body Fonts -->
+        <link href="https://googleapis.com" rel="stylesheet">
+        <link rel="stylesheet" href="style.css"/>
+    </head>
+    <body>
+
+        <div class="calendar-wrapper">
+            <header class="calendar-header">
+                <button id="prev-month" class="nav-btn" title="Previous Month">❮</button>
+                <div class="title-group">
+                    <!-- Gengar-inspired glowing eyes SVG -->
+                    <svg class="gengar-eyes" viewBox="0 0 120 40" width="90" height="30">
+                        <path d="M10,10 Q35,35 52,28 Q45,10 10,10 Z" fill="#ff1e56"/>
+                        <path d="M110,10 Q85,35 68,28 Q75,10 110,10 Z" fill="#ff1e56"/>
+                        <circle cx="38" cy="21" r="2.5" fill="#12061c"/>
+                        <circle cx="82" cy="21" r="2.5" fill="#12061c"/>
+                    </svg>
+                    <h1 id="month-year">Month Year</h1>
+                </div>
+                <button id="next-month" class="nav-btn" title="Next Month">❯</button>
+            </header>
+
+            <div class="weekdays">
+                <div>Sun</div>
+                <div>Mon</div>
+                <div>Tue</div>
+                <div>Wed</div>
+                <div>Thu</div>
+                <div>Fri</div>
+                <div>Sat</div>
+            </div>
+
+            <div id="calendar-days" class="days-grid"></div>
+        </div>
+
+        <!-- Pop-up Modal for Adding/Viewing Notes -->
+        <div id="note-modal" class="modal hidden">
+            <div class="modal-content">
+                <span id="close-modal" class="close-btn">&times;</span>
+                <h2 id="modal-date-title">Notes for Date</h2>
+                <textarea id="note-input" placeholder="Whisper your notes into the shadows..."></textarea>
+                <div class="modal-actions">
+                    <button id="delete-note" class="btn danger">Banish Note</button>
+                    <button id="save-note" class="btn primary">Save to Grimoire</button>
+                </div>
+            </div>
+        </div>
+
+        <script src="script.js"></script>
+    </body>
+</html>
