@@ -2,14 +2,22 @@
 const SUPABASE_URL = "https://bqfeldyjseztqqmcscbb.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_0ORp1hF2uNZrAZcGbpRNOA_K3zwtuKu";
 
-const useCloud = SUPABASE_URL.startsWith("http") && SUPABASE_ANON_KEY.length > 20;
-const supabaseClient = useCloud ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
+const hasValidConfig =
+  SUPABASE_URL.startsWith("http") && SUPABASE_ANON_KEY.length > 20;
+const useCloud = hasValidConfig && typeof window.supabase !== "undefined";
+const supabaseClient = useCloud
+  ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+  : null;
 
 const syncStatusEl = document.getElementById("sync-status");
-if (useCloud) {
-  syncStatusEl.textContent = "☁️ Cloud Sync Active";
-  syncStatusEl.style.borderColor = "#ff1e56";
-  syncStatusEl.style.color = "#e8dff5";
+if (syncStatusEl) {
+  if (useCloud) {
+    syncStatusEl.textContent = "☁️ Cloud Sync Active";
+    syncStatusEl.style.borderColor = "#ff1e56";
+    syncStatusEl.style.color = "#e8dff5";
+  } else if (hasValidConfig) {
+    syncStatusEl.textContent = "⚠️ Local Mode (CDN Unavailable)";
+  }
 }
 
 // --- 2. DOM ELEMENTS & STATE ---
@@ -32,6 +40,22 @@ let tasksCache = {}; // Format: { "2026-12-29": [ { id, task_text, is_done } ] }
 // --- 3. DATABASE OPERATIONS (Cloud or Local Fallback) ---
 const LOCAL_KEY = "gengar_tasks_v2";
 
+function readLocalTasks() {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalTasks(data) {
+  try {
+    localStorage.setItem(LOCAL_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
 async function loadAllTasks() {
   if (useCloud) {
     const { data, error } = await supabaseClient
@@ -39,15 +63,17 @@ async function loadAllTasks() {
       .select("*")
       .order("id", { ascending: true });
 
-    if (!error && data) {
+    if (!error && Array.isArray(data)) {
       tasksCache = {};
       data.forEach((row) => {
         if (!tasksCache[row.date_key]) tasksCache[row.date_key] = [];
         tasksCache[row.date_key].push(row);
       });
+    } else {
+      tasksCache = readLocalTasks();
     }
   } else {
-    tasksCache = JSON.parse(localStorage.getItem(LOCAL_KEY)) || {};
+    tasksCache = readLocalTasks();
   }
   renderCalendar();
 }
@@ -59,35 +85,54 @@ async function addTask(dateKey, text) {
       .insert([{ date_key: dateKey, task_text: text, is_done: false }])
       .select();
 
-    if (!error && data) {
+    if (!error && data && data[0]) {
       if (!tasksCache[dateKey]) tasksCache[dateKey] = [];
       tasksCache[dateKey].push(data[0]);
+      return;
     }
-  } else {
-    if (!tasksCache[dateKey]) tasksCache[dateKey] = [];
-    tasksCache[dateKey].push({ id: Date.now(), date_key: dateKey, task_text: text, is_done: false });
-    localStorage.setItem(LOCAL_KEY, JSON.stringify(tasksCache));
   }
+
+  if (!tasksCache[dateKey]) tasksCache[dateKey] = [];
+  tasksCache[dateKey].push({
+    id: Date.now(),
+    date_key: dateKey,
+    task_text: text,
+    is_done: false,
+  });
+  writeLocalTasks(tasksCache);
 }
 
 async function toggleTask(dateKey, taskId, currentState) {
+  const nextState = !currentState;
+
   if (useCloud) {
-    await supabaseClient
+    const { error } = await supabaseClient
       .from("calendar_tasks")
-      .update({ is_done: !currentState })
+      .update({ is_done: nextState })
       .eq("id", taskId);
+
+    if (error) return;
   }
+
   const task = tasksCache[dateKey]?.find((t) => t.id === taskId);
-  if (task) task.is_done = !currentState;
-  if (!useCloud) localStorage.setItem(LOCAL_KEY, JSON.stringify(tasksCache));
+  if (task) task.is_done = nextState;
+  if (!useCloud) writeLocalTasks(tasksCache);
 }
 
 async function deleteTask(dateKey, taskId) {
   if (useCloud) {
-    await supabaseClient.from("calendar_tasks").delete().eq("id", taskId);
+    const { error } = await supabaseClient
+      .from("calendar_tasks")
+      .delete()
+      .eq("id", taskId);
+
+    if (error) return;
   }
-  tasksCache[dateKey] = (tasksCache[dateKey] || []).filter((t) => t.id !== taskId);
-  if (!useCloud) localStorage.setItem(LOCAL_KEY, JSON.stringify(tasksCache));
+
+  tasksCache[dateKey] = (tasksCache[dateKey] || []).filter(
+    (t) => t.id !== taskId
+  );
+  if (!useCloud) writeLocalTasks(tasksCache);
 }
 
 // --- 4. CALENDAR & MODAL RENDERING ---
@@ -98,7 +143,7 @@ function renderCalendar() {
 
   const monthNames = [
     "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December"
+    "July", "August", "September", "October", "November", "December",
   ];
   monthYearEl.textContent = `${monthNames[month]} ${year}`;
 
@@ -118,7 +163,11 @@ function renderCalendar() {
 
     const dateKey = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
-    if (day === today.getDate() && month === today.getMonth() && year === today.getFullYear()) {
+    if (
+      day === today.getDate() &&
+      month === today.getMonth() &&
+      year === today.getFullYear()
+    ) {
       cell.classList.add("today");
     }
 
@@ -127,7 +176,6 @@ function renderCalendar() {
     dayNumber.textContent = day;
     cell.appendChild(dayNumber);
 
-    // Render bulleted task previews (up to 3 visible on grid)
     const dayTasks = tasksCache[dateKey] || [];
     if (dayTasks.length > 0) {
       const ul = document.createElement("ul");
@@ -150,7 +198,9 @@ function renderCalendar() {
       cell.appendChild(ul);
     }
 
-    cell.addEventListener("click", () => openModal(dateKey, `${monthNames[month]} ${day}, ${year}`));
+    cell.addEventListener("click", () =>
+      openModal(dateKey, `${monthNames[month]} ${day}, ${year}`)
+    );
     calendarDaysEl.appendChild(cell);
   }
 }
@@ -168,7 +218,7 @@ function renderModalTasks() {
 
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
-    checkbox.checked = task.is_done;
+    checkbox.checked = Boolean(task.is_done);
     checkbox.addEventListener("change", async () => {
       await toggleTask(selectedDateKey, task.id, task.is_done);
       renderModalTasks();
@@ -182,6 +232,7 @@ function renderModalTasks() {
     leftLabel.appendChild(span);
 
     const delBtn = document.createElement("button");
+    delBtn.type = "button";
     delBtn.className = "delete-task-btn";
     delBtn.title = "Banish task";
     delBtn.innerHTML = "&times;";
@@ -227,12 +278,12 @@ modal.addEventListener("click", (e) => {
 });
 
 prevMonthBtn.addEventListener("click", () => {
-  currentDate.setMonth(currentDate.getMonth() - 1);
+  currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() - 1, 1);
   renderCalendar();
 });
 
 nextMonthBtn.addEventListener("click", () => {
-  currentDate.setMonth(currentDate.getMonth() + 1);
+  currentDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 1);
   renderCalendar();
 });
 
