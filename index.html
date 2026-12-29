@@ -1,57 +1,70 @@
 <!DOCTYPE html>
 <html lang="en">
-    <head>
-        <meta charset="UTF-8"/>
-        <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-        <title>Gengar's Shadow Calendar</title>
-        <!-- Gothic & Clean Body Fonts -->
-        <link href="https://googleapis.com" rel="stylesheet">
-        <link rel="stylesheet" href="style.css"/>
-    </head>
-    <body>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gengar's Shadow Calendar</title>
+  <link href="https://googleapis.com" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+  <!-- Supabase JS Client -->
+  <script src="https://jsdelivr.net"></script>
+</head>
+<body>
 
-        <div class="calendar-wrapper">
-            <header class="calendar-header">
-                <button id="prev-month" class="nav-btn" title="Previous Month">❮</button>
-                <div class="title-group">
-                    <!-- Gengar-inspired glowing eyes SVG -->
-                    <svg class="gengar-eyes" viewBox="0 0 120 40" width="90" height="30">
-                        <path d="M10,10 Q35,35 52,28 Q45,10 10,10 Z" fill="#ff1e56"/>
-                        <path d="M110,10 Q85,35 68,28 Q75,10 110,10 Z" fill="#ff1e56"/>
-                        <circle cx="38" cy="21" r="2.5" fill="#12061c"/>
-                        <circle cx="82" cy="21" r="2.5" fill="#12061c"/>
-                    </svg>
-                    <h1 id="month-year">Month Year</h1>
-                </div>
-                <button id="next-month" class="nav-btn" title="Next Month">❯</button>
-            </header>
+  <!-- Floating Gengar Silhouette Background -->
+  <div class="gengar-phantom" aria-hidden="true">
+    <svg viewBox="0 0 240 220" width="260" height="240">
+      <!-- Spiky Shadow Body Silhouette -->
+      <path d="M55,65 L35,15 L78,48 L98,22 L112,45 L128,22 L142,48 L162,22 L180,48 L205,15 L185,68 
+               C210,95 215,145 195,175 L210,195 L175,188 L162,212 L142,195 L120,202 L98,195 L78,212 
+               L65,188 L30,195 L45,175 C25,145 30,95 55,65 Z" 
+            fill="#1f0d33" stroke="#5b328a" stroke-width="2.5"/>
+      <!-- Glowing Crimson Eyes -->
+      <path d="M68,95 Q92,118 110,110 Q102,92 68,95 Z" fill="#ff1e56" />
+      <path d="M172,95 Q148,118 130,110 Q138,92 172,95 Z" fill="#ff1e56" />
+      <circle cx="96" cy="105" r="2.5" fill="#0d0614" />
+      <circle cx="144" cy="105" r="2.5" fill="#0d0614" />
+      <!-- Sinister Grin -->
+      <path d="M62,130 Q120,175 178,130 Q120,152 62,130 Z" fill="#e8dff5" />
+      <line x1="85" y1="138" x2="85" y2="148" stroke="#1f0d33" stroke-width="2"/>
+      <line x1="108" y1="143" x2="108" y2="154" stroke="#1f0d33" stroke-width="2"/>
+      <line x1="132" y1="143" x2="132" y2="154" stroke="#1f0d33" stroke-width="2"/>
+      <line x1="155" y1="138" x2="155" y2="148" stroke="#1f0d33" stroke-width="2"/>
+    </svg>
+  </div>
 
-            <div class="weekdays">
-                <div>Sun</div>
-                <div>Mon</div>
-                <div>Tue</div>
-                <div>Wed</div>
-                <div>Thu</div>
-                <div>Fri</div>
-                <div>Sat</div>
-            </div>
+  <div class="calendar-wrapper">
+    <header class="calendar-header">
+      <button id="prev-month" class="nav-btn" title="Previous Month">❮</button>
+      <div class="title-group">
+        <h1 id="month-year">Month Year</h1>
+        <span id="sync-status" class="sync-badge">Local Mode</span>
+      </div>
+      <button id="next-month" class="nav-btn" title="Next Month">❯</button>
+    </header>
 
-            <div id="calendar-days" class="days-grid"></div>
-        </div>
+    <div class="weekdays">
+      <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+    </div>
 
-        <!-- Pop-up Modal for Adding/Viewing Notes -->
-        <div id="note-modal" class="modal hidden">
-            <div class="modal-content">
-                <span id="close-modal" class="close-btn">&times;</span>
-                <h2 id="modal-date-title">Notes for Date</h2>
-                <textarea id="note-input" placeholder="Whisper your notes into the shadows..."></textarea>
-                <div class="modal-actions">
-                    <button id="delete-note" class="btn danger">Banish Note</button>
-                    <button id="save-note" class="btn primary">Save to Grimoire</button>
-                </div>
-            </div>
-        </div>
+    <div id="calendar-days" class="days-grid"></div>
+  </div>
 
-        <script src="script.js"></script>
-    </body>
+  <!-- Bulleted Task Modal -->
+  <div id="note-modal" class="modal hidden">
+    <div class="modal-content">
+      <span id="close-modal" class="close-btn">&times;</span>
+      <h2 id="modal-date-title">Tasks for Date</h2>
+      
+      <form id="task-form" class="task-input-row">
+        <input type="text" id="new-task-input" placeholder="Add a shadow task..." required autocomplete="off" />
+        <button type="submit" class="btn primary">+ Add</button>
+      </form>
+
+      <ul id="task-list" class="task-list"></ul>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
 </html>
